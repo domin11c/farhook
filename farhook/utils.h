@@ -3,6 +3,8 @@
 
 #include <sys/mman.h>
 #include <stdint.h>
+#include <stddef.h>
+#include <unistd.h>
 
 #if !defined(__arm__) && !defined(__aarch64__)
     #error farhook only support arm/arm64
@@ -20,9 +22,17 @@
     #define FH_LOG(...) ((void)0)
 #endif
 
-#define __page_size__ 4096
-#define __get_page_addr__(addr) (void*)((uintptr_t)addr & ~(__page_size__ - 1))
-#define __make_rwx__(addr) mprotect(__get_page_addr__(addr), __page_size__, PROT_READ | PROT_WRITE | PROT_EXEC)
+static int farhook_make_rwx(void* addr, size_t length) {
+    long page_size = sysconf(_SC_PAGESIZE);
+    uintptr_t start = (uintptr_t)addr;
+    uintptr_t end = start + length;
+    if (!addr || !length || end < start || page_size <= 0) return -1;
+    start -= start % (uintptr_t)page_size;
+    return mprotect((void*)start, end - start,
+                    PROT_READ | PROT_WRITE | PROT_EXEC);
+}
+
+#define __make_rwx__(addr) farhook_make_rwx((addr), 1)
 
 #define ARM_INST_SIZE   4
 #define THUMB_INST_SIZE 2
